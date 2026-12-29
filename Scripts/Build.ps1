@@ -76,6 +76,7 @@ Write-Log -Object ' '
 [System.Array]$dataFiles = Get-ChildItem -Path (Join-Path -Path $dataFilesFolder -ChildPath 'Environments') -Filter '*.psd1' -Recurse
 [System.Array]$environments = $dataFiles | Select-Object @{Label = 'Name'; Expression = { ($_.BaseName -split $configFileSeparator)[0] } } | Sort-Object -Unique -Property Name
 
+$compileError = $false
 foreach ($environment in $environments)
 {
     Write-Log -Object "Processing environment: $($environment.Name)"
@@ -93,7 +94,6 @@ foreach ($environment in $environments)
     try
     {
         $Error.Clear()
-        $compileError = $false
         $null = M365Configuration -ConfigurationData $mergedConfigDataNode -OutputPath $outputPathDataFile
     }
     catch
