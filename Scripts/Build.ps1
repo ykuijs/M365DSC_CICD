@@ -88,12 +88,12 @@ foreach ($environment in $environments)
     }
 
     $finalPsdPath = Join-Path -Path $outputPathDataFile -ChildPath "$($environment.Name).psd1"
-    $mergedConfigDataNode = Import-PSDataFile -Path (Resolve-Path -Path $finalPsdPath).Path
-
     Write-Log -Object "Generating MOF file for environment '$($environment.Name)'"
     try
     {
         $Error.Clear()
+        # Must stay inside the try: a failed load would otherwise leave the previous environment's data in the variable.
+        $mergedConfigDataNode = Import-PSDataFile -Path (Resolve-Path -Path $finalPsdPath -ErrorAction Stop).Path
         $null = M365Configuration -ConfigurationData $mergedConfigDataNode -OutputPath $outputPathDataFile
     }
     catch
