@@ -39,12 +39,12 @@ See Microsoft's guidance for [Key Vault network security](https://learn.microsof
 
 ## Other credential options
 
-- **Azure DevOps secret variables and secure files:** Azure DevOps provides these features, but this repository's certificate-validation and download scripts read from Key Vault. They do not currently retrieve certificates from secure files or secret variables. Don't assume that storing a value securely in Azure DevOps makes it usable by these pipelines; supporting another store requires a separately implemented and tested code path.
-- **Access tokens instead of certificates:** this repository's configuration-generation path passes application IDs and certificate thumbprints; it does not inject access tokens. Although token-based authentication may be available to some Microsoft365DSC resources, it is not a supported credential mode in these pipeline scripts.
+- **Azure DevOps secret variables and secure files:** these pipelines don't read certificates from them. Both are encrypted, but Key Vault is the recommended store because it adds finer-grained access control, access logging, and versioning and expiry for secrets.
+- **Access tokens instead of certificates:** not yet supported by these pipeline scripts.
 
 ## Recommendations and cautions
 
 - Prefer WIF over a long-lived client secret for the pipeline's Azure service connection.
-- Prefer Key Vault for the workload and DSC certificate material. Follow the whitepaper's certificate-creation guidance; it recommends self-signed certificates for test environments only and organization-issued certificates for production.
+- Follow the whitepaper's certificate-creation guidance; it recommends self-signed certificates for test environments only and organization-issued certificates for production.
 - Never commit private keys, client secrets, access tokens, or webhook URLs to either repository. Keep access narrowly scoped and use the read-only validation step before any deployment.
 - Optional package-feed and notification credentials are separate from Azure sign-in. `PATToken`, `MailAppSecret`, and `TeamsWebhook` are currently declared as pipeline string parameters; this guide does not make them secret-safe. Do not put their values in committed YAML or pass them as plaintext parameters. Configure secure handling separately before using a private feed or enabling notifications.
