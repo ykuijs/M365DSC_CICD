@@ -14,6 +14,15 @@ The pipeline uses one identity to access Azure and separate app registrations to
 
 WIF only changes how the pipeline signs in to Azure. It does not replace the Microsoft 365 workload certificates or DSC encryption certificate.
 
+```mermaid
+flowchart LR
+    A[Pipeline agent] -->|1. Azure service connection<br/>WIF preferred| K[(Key Vault<br/>public, NSP-protected or private)]
+    K -->|2. Returns certificate material| A
+    A -->|3. Workload certificates| M[Microsoft 365]
+```
+
+The DSC encryption certificate is also retrieved from Key Vault, but it encrypts and decrypts DSC configuration data; it is not used to sign in to Microsoft 365.
+
 ## Choose a Key Vault and agent network path
 
 The repository's scripts read certificate secrets from Azure Key Vault. Choose the agent and network arrangement that matches your organization's policy:
