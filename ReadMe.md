@@ -7,6 +7,8 @@ Together they make up the solution with which you are able to implement automate
 
 This is [the repository](https://github.com/ykuijs/M365DSC_CICD) for the CICD Framework scripts. During a deployment, it is cloned by the Data pipelines to retrieve the framework logic. The repository for the Data Files Framework can be found [here](https://github.com/ykuijs/M365DSC_Data).
 
+For credential, Key Vault, and agent-network choices, see the [credentials and Key Vault guide](docs/hosted-agent-key-vault-access.md). The [whitepaper](https://aka.ms/m365dscwhitepaper) remains the guide for setting up the full solution.
+
 # Changelog
 
 - v3.2 (2025-07-15) - Added various improvements to framework
