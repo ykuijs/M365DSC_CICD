@@ -1,38 +1,50 @@
-# Azure Pipelines access to Azure Key Vault
+# Credentials and Key Vault access
 
-This guide supplements the [M365DSC whitepaper](https://aka.ms/m365dscwhitepaper). It covers the Azure sign-in and network access used by the CICD pipelines; it does not replace the full solution setup.
+This guide summarizes the credential-storage, pipeline sign-in, and agent-network choices for this repository. For the full deployment procedure, use the [M365DSC whitepaper](https://aka.ms/m365dscwhitepaper), especially its sections on configuring Azure Key Vault, creating workload and DSC certificates, and adding the secrets to Key Vault.
 
-The pipelines use the `AzureSubscription` service connection parameter for Azure PowerShell tasks and the `KeyVault` parameter to select the vault. The Build pipeline validates certificate secrets, and deployment and compliance pipelines retrieve secrets from Key Vault.
+## Keep the two authentication layers separate
 
-## 1. Configure pipeline sign-in without a client secret
+The pipeline uses one identity to access Azure and separate app registrations to authenticate Microsoft 365 workloads:
 
-Create an [Azure Resource Manager service connection](https://learn.microsoft.com/azure/devops/pipelines/library/connect-to-azure?view=azure-devops) in Azure DevOps using workload identity federation (WIF). WIF can use a Microsoft Entra application or a user-assigned managed identity and avoids a long-lived client secret for the pipeline's Azure sign-in.
+| Purpose | Current approach |
+|---|---|
+| Azure Pipelines to Azure/Key Vault | An Azure Resource Manager service connection. Prefer workload identity federation (WIF) with an app registration or user-assigned managed identity; it avoids a long-lived client secret for this connection. |
+| Microsoft 365 workload authentication | Certificate-based app authentication. The data files supply app IDs and certificate thumbprints; the pipeline retrieves the certificate material from Key Vault. |
+| DSC configuration encryption | A separate DSC encryption certificate, also stored and retrieved through Key Vault. |
 
-Authorize only the pipelines that need the connection. Set `AzureSubscription` in `Pipelines/variables.yaml` to the service connection's name.
+WIF only changes how the pipeline signs in to Azure. It does not replace the Microsoft 365 workload certificates or DSC encryption certificate.
 
-## 2. Grant only the required Key Vault permission
+## Choose a Key Vault and agent network path
 
-The service connection's identity needs permission to read the secrets used by the pipelines:
+The repository's scripts read certificate secrets from Azure Key Vault. Choose the agent and network arrangement that matches your organization's policy:
 
-- With Azure RBAC, assign **Key Vault Secrets User** at the scope of the dedicated vault.
-- If the vault uses the legacy access-policy model, grant only the secret `Get` permission required by the pipeline scripts.
+| Arrangement | Use when | Guidance |
+|---|---|---|
+| Microsoft-hosted agent with Key Vault public access | Public network access is allowed by policy and you want the simplest hosted-agent setup. | This is the arrangement described by the whitepaper for hosted agents. Public access increases network exposure; still require identity authorization and follow your organization's Key Vault network policy. |
+| Microsoft-hosted agent with an enforced Network Security Perimeter (NSP) | Your policy allows a perimeter-protected public endpoint and the NSP can explicitly admit the pipeline's traffic. | Add and test the required NSP inbound rule. This is not a private endpoint; do not assume the trusted-services exception bypasses an enforced perimeter. |
+| Self-hosted agent or Managed DevOps Pool with private network access | Key Vault must be reachable only through private networking. | Put the agent in a network path that can reach the vault's private endpoint. The whitepaper discusses self-hosted agents and Managed DevOps Pools; self-hosted agents require ongoing patching, monitoring, and hardening. |
 
-Azure control-plane access to the vault does not by itself grant access to secret values. Avoid broad subscription-level roles when vault-scoped data access is sufficient.
+Microsoft-hosted agents do not have one fixed outbound IP. Avoid brittle IP allowlists; if using an NSP or firewall rule, confirm with your Azure network administrator that the selected rule can match the pipeline's actual traffic. A network rule only allows the connection; it does not grant permission to read secrets.
 
-## 3. Allow the pipeline's network path through a Network Security Perimeter
+When policy allows it, the straightforward baseline is Microsoft-hosted agents, Key Vault, and a WIF service connection. If policy prohibits a public Key Vault endpoint, use an agent with private network access. Choose an NSP-protected public endpoint only when the network team approves the rule and confirms it can admit the pipeline traffic.
 
-When a Key Vault is associated with a Network Security Perimeter (NSP) in enforced mode, configure an explicit NSP inbound access rule that allows the pipeline's requests using network or identity attributes supported by the deployment. Associate the vault with the intended perimeter profile and verify the rule against the actual pipeline connection.
+## Configure pipeline sign-in and Key Vault permissions
 
-NSP network access and Key Vault permissions are separate controls: an inbound rule does not grant permission to read secrets, and a Key Vault role assignment does not bypass the perimeter. Do not rely on the Key Vault trusted-services exception to bypass an enforced NSP. Microsoft-hosted agents do not have a single fixed outbound IP; avoid broad or brittle IP allowlists. Follow your Azure network administrator's policy for selecting an appropriate NSP rule.
+1. Create an [Azure Resource Manager service connection](https://learn.microsoft.com/azure/devops/pipelines/library/connect-to-azure?view=azure-devops) using WIF where available. Authorize only the pipelines that need it.
+2. Set `AzureSubscription` in `Pipelines/variables.yaml` to the service connection's name and `KeyVault` to the vault name.
+3. Give the service connection's identity only the required data-plane permission. With Azure RBAC, **Key Vault Secrets User** at the dedicated vault is sufficient for reading secret values. With the legacy access-policy model, grant only the required secret `Get` permission. Azure control-plane access alone does not grant access to secret contents.
+4. Run a pipeline containing **Validate Secrets** and confirm the expected certificate secrets and thumbprints validate. Do not print secret values or put them in logs or artifacts. A `ForbiddenByNsp` error points to the network rule or perimeter association; an authorization error points to Key Vault permissions.
 
-See Microsoft's guides for [Key Vault network security](https://learn.microsoft.com/azure/key-vault/general/network-security), [Network Security Perimeter](https://learn.microsoft.com/azure/private-link/network-security-perimeter-concepts), and [Key Vault RBAC](https://learn.microsoft.com/azure/key-vault/general/rbac-guide).
+See Microsoft's guidance for [Key Vault network security](https://learn.microsoft.com/azure/key-vault/general/network-security), [Network Security Perimeter](https://learn.microsoft.com/azure/private-link/network-security-perimeter-concepts), and [Key Vault RBAC](https://learn.microsoft.com/azure/key-vault/general/rbac-guide).
 
-## 4. Validate access safely
+## Other credential options
 
-Set `KeyVault` in `Pipelines/variables.yaml` to the intended vault. Run a pipeline that contains the **Validate Secrets** task and verify that it can read the expected certificate secrets and validate their thumbprints. Do not print secret values or add them to pipeline logs or artifacts. A `ForbiddenByNsp` response indicates a network rule or perimeter association issue; a Key Vault authorization error indicates a permission issue.
+- **Azure DevOps secret variables and secure files:** Azure DevOps provides these features, but this repository's certificate-validation and download scripts read from Key Vault. They do not currently retrieve certificates from secure files or secret variables. Don't assume that storing a value securely in Azure DevOps makes it usable by these pipelines; supporting another store requires a separately implemented and tested code path.
+- **Access tokens instead of certificates:** this repository's configuration-generation path passes application IDs and certificate thumbprints; it does not inject access tokens. Although token-based authentication may be available to some Microsoft365DSC resources, it is not a supported credential mode in these pipeline scripts.
 
-## What WIF does not replace
+## Recommendations and cautions
 
-WIF removes the need for a stored client secret for the pipeline's Azure service connection. It does not replace the Microsoft 365 workload app certificates or the DSC encryption certificate used by the solution. Keep their certificate material in Key Vault, not in Git or pipeline artifacts.
-
-Optional email and Teams notification values are separate from Azure service-connection sign-in. This guide does not configure those values; do not put notification secrets or webhook URLs in committed YAML.
+- Prefer WIF over a long-lived client secret for the pipeline's Azure service connection.
+- Prefer Key Vault for the workload and DSC certificate material. Follow the whitepaper's certificate-creation guidance; it recommends self-signed certificates for test environments only and organization-issued certificates for production.
+- Never commit private keys, client secrets, access tokens, or webhook URLs to either repository. Keep access narrowly scoped and use the read-only validation step before any deployment.
+- Optional package-feed and notification credentials are separate from Azure sign-in. `PATToken`, `MailAppSecret`, and `TeamsWebhook` are currently declared as pipeline string parameters; this guide does not make them secret-safe. Do not put their values in committed YAML or pass them as plaintext parameters. Configure secure handling separately before using a private feed or enabling notifications.
