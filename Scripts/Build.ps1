@@ -76,6 +76,7 @@ Write-Log -Object ' '
 [System.Array]$dataFiles = Get-ChildItem -Path (Join-Path -Path $dataFilesFolder -ChildPath 'Environments') -Filter '*.psd1' -Recurse
 [System.Array]$environments = $dataFiles | Select-Object @{Label = 'Name'; Expression = { ($_.BaseName -split $configFileSeparator)[0] } } | Sort-Object -Unique -Property Name
 
+$compileError = $false
 foreach ($environment in $environments)
 {
     Write-Log -Object "Processing environment: $($environment.Name)"
@@ -87,13 +88,12 @@ foreach ($environment in $environments)
     }
 
     $finalPsdPath = Join-Path -Path $outputPathDataFile -ChildPath "$($environment.Name).psd1"
-    $mergedConfigDataNode = Import-PSDataFile -Path (Resolve-Path -Path $finalPsdPath).Path
-
     Write-Log -Object "Generating MOF file for environment '$($environment.Name)'"
     try
     {
         $Error.Clear()
-        $compileError = $false
+        # Must stay inside the try: a failed load would otherwise leave the previous environment's data in the variable.
+        $mergedConfigDataNode = Import-PSDataFile -Path (Resolve-Path -Path $finalPsdPath -ErrorAction Stop).Path
         $null = M365Configuration -ConfigurationData $mergedConfigDataNode -OutputPath $outputPathDataFile
     }
     catch
