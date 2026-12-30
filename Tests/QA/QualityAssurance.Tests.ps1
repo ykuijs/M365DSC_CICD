@@ -38,7 +38,7 @@
     }
 
     $filesInCICDRepo = @()
-    $items = Get-ChildItem -Path $rootDirectoryCICD -Exclude ".git*","Supportscripts",".vscode*","LICENSE" | Foreach-Object { Get-ChildItem -Path $_.FullName -Recurse -File -Exclude "*.dll*" }
+    $items = Get-ChildItem -Path $rootDirectoryCICD -Exclude ".git*","Supportscripts",".vscode*","LICENSE" | Foreach-Object { Get-ChildItem -Path $_.FullName -Recurse -File -Exclude "*.dll*","*.cer" }
     foreach ($item in $items)
     {
         $filesInCICDRepo += @{
